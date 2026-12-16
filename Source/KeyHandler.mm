@@ -125,6 +125,12 @@ static bool IsChineseReading(const std::string &reading)
     // so that another Esc right after it clears everything.
     BOOL _lastKeyWasTrimmingEsc;
 
+    // Whether the last key was a digit passed to the app as is, such as "1"
+    // typed with nothing composed, and whether the key being handled comes
+    // right after it, so that "1." and "1、2" are typed as numbered lists.
+    BOOL _lastKeyWasPassedDigit;
+    BOOL _afterPassedDigit;
+
     // Phrases picked in this composition, as "value reading", which have
     // just become temporary phrases and are not typed again yet.
     NSMutableSet<NSString *> *_phrasesPickedInComposition;
@@ -769,15 +775,30 @@ static const size_t kLearnPhraseThreshold = 2;
     [self _insertLiteralText:fixed];
 }
 
-/// Whether the cursor is right after an English letter or a half-width digit,
-/// where punctuation is typed in half-width, like "hello," and "3.5".
-- (BOOL)_isAfterHalfWidthAlphanumeric
+/// Whether the key types a half-width punctuation because the cursor is right
+/// after an English letter or a half-width digit, like "hello," and "3.5".
+/// The key for 、 after a digit still types 、, like "1、2、3".
+- (BOOL)_typesHalfWidthPunctuationAfterAlphanumeric:(UniChar)charCode
 {
     if (!Preferences.halfWidthPunctuationAfterEnglish || _inputMode != InputModeBopomofo || !_bpmfReadingBuffer->isEmpty()) {
         return NO;
     }
     size_t cursor = _grid->cursor();
-    return cursor > 0 && IsHalfWidthAlphanumericReading(_grid->readings()[cursor - 1]);
+    BOOL afterDigit = NO;
+    if (cursor > 0) {
+        const std::string &reading = _grid->readings()[cursor - 1];
+        if (!IsHalfWidthAlphanumericReading(reading)) {
+            return NO;
+        }
+        afterDigit = !IsEnglishReading(reading);
+    } else {
+        // A digit just passed to the app, like the "1" of "1." at the start.
+        afterDigit = _afterPassedDigit;
+        if (!afterDigit) {
+            return NO;
+        }
+    }
+    return !(afterDigit && charCode == '\'');
 }
 
 /// After "=" is typed at the end of an arithmetic expression, such as
@@ -983,6 +1004,17 @@ static const size_t kLearnPhraseThreshold = 2;
 
 - (BOOL)handleInput:(KeyHandlerInput *)input state:(InputState *)inState stateCallback:(void (^)(InputState *))stateCallback errorCallback:(void (^)(void))errorCallback
 {
+    _afterPassedDigit = _lastKeyWasPassedDigit;
+    _lastKeyWasPassedDigit = NO;
+    BOOL handled = [self _handleInput:input state:inState stateCallback:stateCallback errorCallback:errorCallback];
+    UniChar charCode = input.charCode;
+    _lastKeyWasPassedDigit = !handled && charCode >= '0' && charCode <= '9' && !input.isControlHold && !input.isCommandHold && !input.isOptionHold;
+    _afterPassedDigit = NO;
+    return handled;
+}
+
+- (BOOL)_handleInput:(KeyHandlerInput *)input state:(InputState *)inState stateCallback:(void (^)(InputState *))stateCallback errorCallback:(void (^)(void))errorCallback
+{
     InputState *state = inState;
     UniChar charCode = input.charCode;
     BOOL escPressedTwice = _lastKeyWasTrimmingEsc && charCode == 27;
@@ -1164,7 +1196,8 @@ static const size_t kLearnPhraseThreshold = 2;
             return YES;
         }
         if (charCode < 0x80 && isprint(charCode)) {
-            [self _insertLiteralText:input.inputText];
+            // The key for 、 after digits still types 、, like "1、2、3".
+            [self _insertLiteralText:(_smartEnglishDigitsOnly && charCode == '\'') ? @"、" : input.inputText];
             if (isalnum(charCode)) {
                 _smartEnglishDigitsOnly = _smartEnglishDigitsOnly && isdigit(charCode);
             } else {
@@ -1233,6 +1266,9 @@ static const size_t kLearnPhraseThreshold = 2;
                 [self _insertLiteralText:[NSString stringWithUTF8String:keys.c_str()]];
                 if (isalnum(charCode)) {
                     [self _switchToSmartEnglishWithText:std::string(1, (char)charCode)];
+                } else if (charCode == '\'' && std::all_of(keys.begin(), keys.end(), [](char c) { return isdigit((unsigned char)c); })) {
+                    // The key for 、 after digits still types 、, like "1、2、3".
+                    [self _insertLiteralText:@"、"];
                 } else {
                     [self _insertLiteralText:input.inputText];
                 }
@@ -1610,7 +1646,7 @@ static const size_t kLearnPhraseThreshold = 2;
     std::string punctuationNamePrefix;
     if (input.isControlHold) {
         punctuationNamePrefix = "_ctrl_punctuation_";
-    } else if (Preferences.halfWidthPunctuationEnabled || [self _isAfterHalfWidthAlphanumeric]) {
+    } else if (Preferences.halfWidthPunctuationEnabled || [self _typesHalfWidthPunctuationAfterAlphanumeric:charCode]) {
         punctuationNamePrefix = "_half_punctuation_";
     } else {
         punctuationNamePrefix = "_punctuation_";
@@ -1653,7 +1689,7 @@ static const size_t kLearnPhraseThreshold = 2;
     // A symbol key without a punctuation, such as "/" in the Hsu layout, puts
     // the symbol itself, so that an expression like 10／2＝ can be typed.
     if (_inputMode == InputModeBopomofo && _bpmfReadingBuffer->isEmpty() && charCode > 0x20 && charCode < 0x7f && !isalnum(charCode) && !input.isControlHold && !input.isCommandHold && !input.isOptionHold && ([state isKindOfClass:[InputStateNotEmpty class]] || [state isKindOfClass:[InputStateEmpty class]])) {
-        UniChar symbol = (Preferences.halfWidthPunctuationEnabled || [self _isAfterHalfWidthAlphanumeric]) ? charCode : (UniChar)(charCode + 0xfee0);
+        UniChar symbol = (Preferences.halfWidthPunctuationEnabled || [self _typesHalfWidthPunctuationAfterAlphanumeric:charCode]) ? charCode : (UniChar)(charCode + 0xfee0);
         [self _insertLiteralText:[NSString stringWithCharacters:&symbol length:1]];
         stateCallback([self buildInputtingState]);
         [self _appendArithmeticResultAfterKey:charCode stateCallback:stateCallback];

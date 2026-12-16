@@ -176,9 +176,11 @@ code { font: 14px ui-monospace, Menlo, monospace; background: var(--key-bg); pad
   <li>用 <kbd>Backspace</kbd> 把英文刪光時，自動加的空格也一起刪掉。</li>
 </ul>
 <h3>英文、數字後的標點用半形</h3>
-<p>緊接在英文字母或數字後面的標點自動打半形，接在中文後面的維持全形。</p>
+<p>緊接在英文字母或數字後面的標點自動打半形，接在中文後面的維持全形。行首直接打的數字也算，所以編號清單的「1.」是半形；但數字後面的「、」鍵仍是「、」，方便打「1、2、3」。</p>
 <div class="examples">
   <div class="example"><span class="in">價格是300.</span><span class="out">價格是300.</span></div>
+  <div class="example"><span class="in">1.</span><span class="out">1.</span></div>
+  <div class="example"><span class="in">1'2'3</span><span class="out">1、2、3</span></div>
   <div class="example"><span class="in">好,</span><span class="out">好，</span></div>
 </div>
 <p class="note">想在英文、數字後面打全形標點，請按住 <kbd>Control</kbd> 再打標點，例如 <kbd>Control</kbd>+<kbd>,</kbd> 一律是「，」。</p>

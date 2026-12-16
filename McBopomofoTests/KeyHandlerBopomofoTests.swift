@@ -3338,3 +3338,70 @@ extension KeyHandlerBopomofoTests {
         XCTAssertNil(commiting)
     }
 }
+
+class KeyHandlerPunctuationAfterDigitTests: XCTestCase {
+    var savedKeyboardLayout: KeyboardLayout = .standard
+    var savedHalfWidthAfterEnglish = true
+    var savedHalfWidth = false
+
+    override func setUpWithError() throws {
+        savedKeyboardLayout = Preferences.keyboardLayout
+        savedHalfWidthAfterEnglish = Preferences.halfWidthPunctuationAfterEnglish
+        savedHalfWidth = Preferences.halfWidthPunctuationEnabled
+        Preferences.halfWidthPunctuationAfterEnglish = true
+        Preferences.halfWidthPunctuationEnabled = false
+    }
+
+    override func tearDownWithError() throws {
+        Preferences.keyboardLayout = savedKeyboardLayout
+        Preferences.halfWidthPunctuationAfterEnglish = savedHalfWidthAfterEnglish
+        Preferences.halfWidthPunctuationEnabled = savedHalfWidth
+    }
+
+    /// Types the keys and returns the text passed to the app followed by the
+    /// composing buffer.
+    func type(_ keys: String, layout: KeyboardLayout) -> String {
+        Preferences.keyboardLayout = layout
+        LanguageModelManager.loadDataModels()
+        let handler = KeyHandler()
+        handler.inputMode = .bopomofo
+        handler.syncWithPreferences()
+        var state: InputState = InputState.Empty()
+        var text = ""
+        for ch in keys {
+            let s = String(ch)
+            let input = KeyHandlerInput(inputText: s, keyCode: 0, charCode: charCode(s), flags: [], isVerticalMode: false)
+            let handled = handler.handle(input: input, state: state) { newState in
+                if let committing = newState as? InputState.Committing {
+                    text += committing.poppedText
+                }
+                state = newState
+            } errorCallback: {
+            }
+            if !handled {
+                text += s
+            }
+        }
+        return text + ((state as? InputState.NotEmpty)?.composingBuffer ?? "")
+    }
+
+    func testNumberedListWithPeriodHsu() {
+        XCTAssertEqual(type("1.", layout: .hsu), "1.")
+        XCTAssertEqual(type("1.5", layout: .hsu), "1.5")
+        XCTAssertEqual(type("1,000", layout: .hsu), "1,000")
+    }
+
+    func testEnumerationCommaAfterDigitsHsu() {
+        XCTAssertEqual(type("1'2'3", layout: .hsu), "1、2、3")
+        XCTAssertEqual(type("wo3 1'2", layout: .hsu), "wo3 1、2")
+    }
+
+    func testEnumerationCommaAfterDigitsStandard() {
+        XCTAssertEqual(type("1'2'", layout: .standard), "1、2、")
+    }
+
+    func testApostropheAfterEnglishStaysHalfWidth() {
+        XCTAssertEqual(type("don'", layout: .hsu), "don'")
+        XCTAssertEqual(type("don'", layout: .standard), "don'")
+    }
+}
