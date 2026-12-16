@@ -3385,6 +3385,15 @@ class KeyHandlerPunctuationAfterDigitTests: XCTestCase {
         return text + ((state as? InputState.NotEmpty)?.composingBuffer ?? "")
     }
 
+    func testContractionsStayEnglish() {
+        for layout in [KeyboardLayout.hsu, .standard] {
+            for word in ["don't", "it's", "can't", "we're", "isn't", "I'm", "let's", "that's"] {
+                XCTAssertEqual(type(word, layout: layout), word, "\(layout)")
+            }
+            XCTAssertEqual(type("don't ", layout: layout), "don't ", "\(layout)")
+        }
+    }
+
     func testNumberedListWithPeriodHsu() {
         XCTAssertEqual(type("1.", layout: .hsu), "1.")
         XCTAssertEqual(type("1.5", layout: .hsu), "1.5")

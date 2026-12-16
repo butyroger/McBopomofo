@@ -2,6 +2,10 @@
 
 上游小麥注音的變更請見 <https://github.com/openvanilla/McBopomofo/releases>。
 
+## 3.1.1-learning.28（2026-12-16）
+
+- 英文縮寫中的 `'` 不再結束英文模式：don't、it's、I'm、we're 不會在 `'` 後面變回注音（原本 don't 會打成 don'ㄊ）。
+
 ## 3.1.1-learning.27（2026-12-16）
 
 - 數字後的「、」鍵仍打「、」（原本變成半形 `'`，「1、2、3」會打成「1、2'3」）。

@@ -1200,6 +1200,9 @@ static const size_t kLearnPhraseThreshold = 2;
             [self _insertLiteralText:(_smartEnglishDigitsOnly && charCode == '\'') ? @"、" : input.inputText];
             if (isalnum(charCode)) {
                 _smartEnglishDigitsOnly = _smartEnglishDigitsOnly && isdigit(charCode);
+            } else if (charCode == '\'' && !_smartEnglishDigitsOnly) {
+                // An apostrophe after English letters keeps the English mode,
+                // like "don't" and "it's".
             } else {
                 [self _setSmartEnglishMode:NO];
             }
@@ -1262,6 +1265,13 @@ static const size_t kLearnPhraseThreshold = 2;
                 // A digit or a symbol right after an unfinished reading, like
                 // "ok?", makes the keys English, and the symbol is kept as is.
                 std::string keys = [self _rawKeysOfCurrentReading];
+                if (charCode == '\'' && std::all_of(keys.begin(), keys.end(), [](char c) { return isalpha((unsigned char)c); })) {
+                    // An apostrophe after English letters starts English, like
+                    // "it's" and "we're".
+                    [self _switchToSmartEnglishWithText:keys + "'"];
+                    stateCallback([self buildInputtingState]);
+                    return YES;
+                }
                 _bpmfReadingBuffer->clear();
                 [self _insertLiteralText:[NSString stringWithUTF8String:keys.c_str()]];
                 if (isalnum(charCode)) {
